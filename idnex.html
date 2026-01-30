@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Frontend Basics - Missions</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans TC", Arial; }
+    body { margin: 0; background: #0b1220; color: #e5e7eb; }
+    .wrap { max-width: 860px; margin: 28px auto; padding: 0 16px; }
+    .card { background: #121a2b; border: 1px solid #22304f; border-radius: 14px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    h1 { font-size: 20px; margin: 0 0 10px; }
+    .muted { color: #9ca3af; font-size: 13px; line-height: 1.5; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button {
+      border-radius: 10px; border: 1px solid #2b3a60; background: #0f172a; color: #e5e7eb;
+      padding: 10px 12px; outline: none;
+    }
+    input { flex: 1; min-width: 220px; }
+    button { cursor: pointer; background: #1f2a44; }
+    button:hover { background: #263454; }
+    .pill { font-size: 12px; border: 1px solid #2b3a60; padding: 6px 10px; border-radius: 999px; color: #cbd5e1; }
+    .bar { height: 10px; background: #0f172a; border: 1px solid #2b3a60; border-radius: 999px; overflow: hidden; }
+    .bar > div { height: 100%; width: 0%; background: #22c55e; transition: width .25s ease; }
+    ul { list-style: none; padding: 0; margin: 12px 0 0; }
+    li {
+      display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center;
+      padding: 10px 10px; border-radius: 12px; border: 1px solid #22304f; margin-bottom: 8px;
+      background: rgba(255,255,255,.02);
+    }
+    li.done { opacity: .7; }
+    li.done .title { text-decoration: line-through; color: #9ca3af; }
+    .title { font-size: 14px; }
+    .actions { display: flex; gap: 8px; }
+    .danger { border-color: #5b2a2a; background: #2a1515; }
+    .danger:hover { background: #3a1c1c; }
+    .tiny { font-size: 12px; padding: 8px 10px; border-radius: 10px; }
+    .top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+    code { background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <h1>Daily Missions（前端入門範例）</h1>
+        <span class="pill" id="stat">0 / 0 done</span>
+      </div>
+      <p class="muted">
+        你會看到：<code>state → render()</code>、事件監聽、DOM 操作、本地存檔（localStorage）、以及可選的 <code>fetch</code>。
+      </p>
+
+      <div class="bar" aria-label="progress">
+        <div id="barFill"></div>
+      </div>
+
+      <form id="form" class="row" style="margin-top:12px">
+        <input id="newTitle" placeholder="新增任務，例如：完成今日挑戰 1 次" />
+        <button type="submit">Add</button>
+
+        <select id="filter">
+          <option value="all">All</option>
+          <option value="todo">Todo</option>
+          <option value="done">Done</option>
+        </select>
+
+        <button type="button" id="seed" class="tiny">Load sample</button>
+        <button type="button" id="clear" class="tiny danger">Clear</button>
+      </form>
+
+      <ul id="list"></ul>
+    </div>
+
+    <p class="muted" style="margin-top:10px">
+      你可以把 <code>fetchMissions()</code> 改成打你後端的 API，例如 <code>/api/missions</code>。
+    </p>
+  </div>
+
+  <script>
+    /**
+     * 1) 前端最核心觀念：state（狀態）
+     *    畫面不是「想改哪裡就改哪裡」，而是：改 state → render() 重畫。
+     */
+    const state = {
+      missions: [],
+      filter: "all", // all | todo | done
+    };
+
+    /**
+     * 2) DOM：把你要操作的元素抓出來
+     */
+    const $ = (sel) => document.querySelector(sel);
+    const els = {
+      stat: $("#stat"),
+      barFill: $("#barFill"),
+      form: $("#form"),
+      newTitle: $("#newTitle"),
+      filter: $("#filter"),
+      list: $("#list"),
+      seed: $("#seed"),
+      clear: $("#clear"),
+    };
+
+    /**
+     * 3) 小工具：存取 localStorage
+     */
+    const STORAGE_KEY = "missions_demo_v1";
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.missions));
+    }
+    function load() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      state.missions = raw ? JSON.parse(raw) : [];
+    }
+
+    /**
+     * 4) render：把 state 變成 HTML（這就是最基礎的 UI 渲染）
+     */
+    function render() {
+      const total = state.missions.length;
+      const done = state.missions.filter(m => m.done).length;
+      const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+
+      els.stat.textContent = `${done} / ${total} done`;
+      els.barFill.style.width = pct + "%";
+
+      const filtered = state.missions.filter(m => {
+        if (state.filter === "todo") return !m.done;
+        if (state.filter === "done") return m.done;
+        return true;
+      });
+
+      // 用 innerHTML 重新生成 list（簡單清楚，入門夠用）
+      els.list.innerHTML = filtered.map(m => `
+        <li class="${m.done ? "done" : ""}" data-id="${m.id}">
+          <input type="checkbox" ${m.done ? "checked" : ""} aria-label="toggle done" />
+          <div class="title">${escapeHtml(m.title)}</div>
+          <div class="actions">
+            <button class="tiny" data-action="edit">Edit</button>
+            <button class="tiny danger" data-action="delete">Delete</button>
+          </div>
+        </li>
+      `).join("");
+    }
+
+    // 防止使用者輸入造成 HTML 注入（入門就先養習慣）
+    function escapeHtml(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    /**
+     * 5) 事件：表單新增、篩選切換、list 點擊（事件委派）
+     */
+    els.form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = els.newTitle.value.trim();
+      if (!title) return;
+
+      state.missions.unshift({
+        id: crypto.randomUUID(),
+        title,
+        done: false,
+      });
+
+      els.newTitle.value = "";
+      save();
+      render();
+    });
+
+    els.filter.addEventListener("change", () => {
+      state.filter = els.filter.value;
+      render();
+    });
+
+    // 事件委派：不用每個按鈕都綁 listener，綁在父層 list 就好
+    els.list.addEventListener("click", (e) => {
+      const li = e.target.closest("li[data-id]");
+      if (!li) return;
+      const id = li.dataset.id;
+      const mission = state.missions.find(m => m.id === id);
+      if (!mission) return;
+
+      // checkbox
+      if (e.target.matches('input[type="checkbox"]')) {
+        mission.done = e.target.checked;
+        save();
+        render();
+        return;
+      }
+
+      // buttons
+      const action = e.target.getAttribute("data-action");
+      if (action === "delete") {
+        state.missions = state.missions.filter(m => m.id !== id);
+        save();
+        render();
+      }
+      if (action === "edit") {
+        const next = prompt("Edit title", mission.title);
+        if (next && next.trim()) {
+          mission.title = next.trim();
+          save();
+          render();
+        }
+      }
+    });
+
+    els.clear.addEventListener("click", () => {
+      if (!confirm("Clear all missions?")) return;
+      state.missions = [];
+      save();
+      render();
+    });
+
+    els.seed.addEventListener("click", async () => {
+      // 你可以把這段改成打你後端：例如 GET /api/missions
+      const missions = await fetchMissions();
+      state.missions = missions;
+      save();
+      render();
+    });
+
+    /**
+     * 6) fetch：示範 async/await 取資料
+     *    - 先嘗試 GET /api/missions
+     *    - 失敗就用 mock data（你在本機沒後端也能跑）
+     */
+    async function fetchMissions() {
+      try {
+        const res = await fetch("/api/missions", { headers: { "Accept": "application/json" } });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("Invalid shape");
+        return data.map(x => ({
+          id: String(x.id ?? crypto.randomUUID()),
+          title: String(x.title ?? "Untitled"),
+          done: Boolean(x.done),
+        }));
+      } catch (err) {
+        return [
+          { id: crypto.randomUUID(), title: "Day 1: Complete mission", done: false },
+          { id: crypto.randomUUID(), title: "Day 2: Redeem ticket", done: true },
+          { id: crypto.randomUUID(), title: "Day 3: Check MPS VIP points", done: false },
+        ];
+      }
+    }
+
+    /**
+     * 7) 啟動：先載入本地資料，再 render
+     */
+    load();
+    render();
+  </script>
+</body>
+</html>
